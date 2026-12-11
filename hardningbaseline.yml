@@ -2,7 +2,7 @@
 - name: Apply security baseline
   hosts: all
   gather_facts: true
-  become: no
+  become: true
   tasks:
     - name: Require a RHEL-family host
       ansible.builtin.assert:

@@ -1,13 +1,56 @@
 ---
-- name: hardningbaseline
+- name: Apply security baseline
   hosts: all
+  gather_facts: true
+  become: no
   tasks:
-    - name: disable root login
+    - name: SSH - disable root login
       ansible.builtin.lineinfile:
         path: /etc/ssh/sshd_config
-        regexp: '^PermitRootLogin'
-        line: 'PermitRootLogin yes'
-        validate: '/usr/sbin/sshd -t -f %s'
+        regexp: '^#?PermitRootLogin'
+        line: 'PermitRootLogin no'
+        validate: 'sshd -t -f %s'
       notify: Restart sshd
 
-    
+    - name: SSH - disable password authentication
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^#?PasswordAuthentication'
+        line: 'PasswordAuthentication no'
+        validate: 'sshd -t -f %s'
+      notify: Restart sshd
+
+    - name: firewalld installed
+      ansible.builtin.dnf:
+        name: firewalld
+        state: present
+
+    - name: firewalld running and enabled
+      ansible.builtin.service:
+        name: firewalld
+        state: started
+        enabled: true
+
+    - name: Only http service allowed through firewall
+      ansible.posix.firewalld:
+        service: http
+        permanent: true
+        immediate: true
+        state: enabled
+
+    - name: auditd installed
+      ansible.builtin.dnf:
+        name: audit
+        state: present
+
+    - name: auditd running and enabled
+      ansible.builtin.service:
+        name: auditd
+        state: started
+        enabled: true
+
+  handlers:
+    - name: Restart sshd
+      ansible.builtin.service:
+        name: sshd
+        state: restarted

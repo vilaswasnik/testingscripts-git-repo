@@ -1,0 +1,75 @@
+---
+- name: Provision demo application footprint
+  hosts: all
+  become: true
+  tasks:
+    - name: Group exists
+      ansible.builtin.group:
+        name: appdemo
+        state: present
+
+    - name: Service account exists
+      ansible.builtin.user:
+        name: appdemo
+        group: appdemo
+        shell: /sbin/nologin
+        create_home: false
+        state: present
+
+    - name: Application directory exists
+      ansible.builtin.file:
+        path: /opt/appdemo
+        state: directory
+        owner: appdemo
+        group: appdemo
+        mode: '0750'
+
+    - name: Configuration file deployed
+      ansible.builtin.copy:
+        dest: /opt/appdemo/app.conf
+        content: |
+          # managed by Ansible
+          app_name=appdemo
+          environment=lab
+          log_level=INFO
+        owner: appdemo
+        group: appdemo
+        mode: '0640'
+
+    - name: Nightly health log entry scheduled
+      ansible.builtin.cron:
+        name: appdemo health log
+        minute: "15"
+        hour: "2"
+        user: root
+        job: "echo appdemo ok >> /var/log/appdemo-health.log"
+        state: present
+
+decommission.yml (every task is the mirror image, state: absent):
+
+---
+- name: Decommission demo application footprint
+  hosts: web
+  become: true
+  tasks:
+    - name: Cron entry removed
+      ansible.builtin.cron:
+        name: appdemo health log
+        user: root
+        state: absent
+
+    - name: Application directory removed
+      ansible.builtin.file:
+        path: /opt/appdemo
+        state: absent
+
+    - name: Service account removed
+      ansible.builtin.user:
+        name: appdemo
+        state: absent
+        remove: true
+
+    - name: Group removed
+      ansible.builtin.group:
+        name: appdemo
+        state: absent

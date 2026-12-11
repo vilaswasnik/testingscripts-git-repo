@@ -1,0 +1,47 @@
+---
+- name: Patch and validate
+  hosts: all
+  become: no
+  vars:
+    pkg: openssl        # change to any package with a pending update
+  tasks:
+    - name: Pre-check - list available updates
+      ansible.builtin.command: dnf check-update
+      register: updates
+      changed_when: false
+      failed_when: updates.rc not in [0, 100]   # 100 = updates available, 0 = none
+
+    - name: Show pending updates
+      ansible.builtin.debug:
+        var: updates.stdout_lines
+
+    - name: Apply the patch
+      ansible.builtin.dnf:
+        name: "{{ pkg }}"
+        state: latest
+      register: patch_result
+
+    - name: Check whether a reboot is required
+      ansible.builtin.command: needs-restarting -r
+      register: reboot_check
+      changed_when: false
+      failed_when: false
+
+    - name: Restart httpd if it was running (pick up new libraries)
+      ansible.builtin.service:
+        name: httpd
+        state: restarted
+      when: patch_result.changed
+
+    - name: Post-check - httpd answers with HTTP 200
+      ansible.builtin.uri:
+        url: http://localhost/
+        status_code: 200
+      register: web_check
+      retries: 5
+      delay: 3
+      until: web_check.status == 200
+
+    - name: Summary
+      ansible.builtin.debug:
+        msg: "Patched: {{ patch_result.changed }} | Reboot required rc={{ reboot_check.rc }} (1 = yes) | HTTP status: {{ web_check.status }}"

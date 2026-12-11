@@ -1,0 +1,6 @@
+---
+- name: hardningbaseline
+  hosts: all
+  tasks:
+    - name: hardning 
+      ansible.builtin.

@@ -2,48 +2,54 @@
 - name: Apply security baseline
   hosts: all
   gather_facts: true
-  become: no
+  become: true
+
   tasks:
-    - name: SSH - disable root login
-      ansible.builtin.lineinfile:
+    - name: Require a RHEL-family host
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.os_family == "RedHat"
+        fail_msg: "This playbook requires a RHEL-family host with DNF."
+
+    - name: Set SSH security policy before included configuration
+      ansible.builtin.blockinfile:
         path: /etc/ssh/sshd_config
-        regexp: '^#?PermitRootLogin'
-        line: 'PermitRootLogin no'
-        validate: 'sshd -t -f %s'
+        insertbefore: BOF
+        marker: "# {mark} ANSIBLE MANAGED SSH BASELINE"
+        block: |
+          PermitRootLogin no
+          PasswordAuthentication no
+        validate: "sshd -t -f %s"
+        backup: true
       notify: Restart sshd
 
-    - name: SSH - disable password authentication
-      ansible.builtin.lineinfile:
-        path: /etc/ssh/sshd_config
-        regexp: '^#?PasswordAuthentication'
-        line: 'PasswordAuthentication no'
-        validate: 'sshd -t -f %s'
-      notify: Restart sshd
-
-    - name: firewalld installed
+    - name: Install firewalld
       ansible.builtin.dnf:
         name: firewalld
         state: present
 
-    - name: firewalld running and enabled
+    - name: Enable and start firewalld
       ansible.builtin.service:
         name: firewalld
         state: started
         enabled: true
 
-    - name: Only http service allowed through firewall
+    - name: Allow SSH and HTTP through firewalld
       ansible.posix.firewalld:
-        service: http
+        service: "{{ item }}"
         permanent: true
         immediate: true
         state: enabled
+      loop:
+        - ssh
+        - http
 
-    - name: auditd installed
+    - name: Install auditd
       ansible.builtin.dnf:
         name: audit
         state: present
 
-    - name: auditd running and enabled
+    - name: Enable and start auditd
       ansible.builtin.service:
         name: auditd
         state: started

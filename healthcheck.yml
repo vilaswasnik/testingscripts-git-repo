@@ -1,0 +1,45 @@
+---
+- name: Synthetic health check with self-heal
+  hosts: all
+  become: no
+  gather_facts: true
+  tasks:
+    - name: Disk usage on / must be under 80 percent
+      ansible.builtin.shell: df / --output=pcent | tail -1 | tr -dc '0-9'
+      register: disk_use
+      changed_when: false
+
+    - name: Warn when disk is high
+      ansible.builtin.debug:
+        msg: "WARNING: / is at {{ disk_use.stdout }} percent"
+      when: disk_use.stdout | int > 80
+
+    - name: Gather service state
+      ansible.builtin.service_facts:
+
+    - name: Check the web service like a user (HTTP 200)
+      ansible.builtin.uri:
+        url: http://localhost/
+        status_code: 200
+      register: web_check
+      ignore_errors: true
+
+    - name: Self-heal - restart httpd when the check failed
+      ansible.builtin.service:
+        name: httpd
+        state: restarted
+      when: web_check.failed
+
+    - name: Re-check after restart
+      ansible.builtin.uri:
+        url: http://localhost/
+        status_code: 200
+      register: web_after
+      retries: 5
+      delay: 3
+      until: web_after.status == 200
+      when: web_check.failed
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: "httpd state: {{ ansible_facts.services['httpd.service'].state }} | disk /: {{ disk_use.stdout }}% | web check: {{ 'failed, restarted' if web_check.failed else 'OK' }}"

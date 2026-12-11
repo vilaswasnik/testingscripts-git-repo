@@ -2,5 +2,12 @@
 - name: hardningbaseline
   hosts: all
   tasks:
-    - name: hardning 
-      ansible.builtin.
+    - name: disable root login
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^PermitRootLogin'
+        line: 'PermitRootLogin yes'
+        validate: '/usr/sbin/sshd -t -f %s'
+        notify: Restart sshd
+
+    
